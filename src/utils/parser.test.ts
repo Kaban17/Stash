@@ -382,6 +382,14 @@ test('CSV and ICS exports contain valid Russian headers and calendar events', ()
 test('company and direction helpers normalize RF brand names', () => {
   assert.equal(normalizeCompanyName('АО Тинькофф Банк'), 'Т-Банк');
   assert.equal(normalizeCompanyName('ООО ВК Технологии'), 'VK');
+  assert.equal(normalizeCompanyName('МТС Банк. IT'), 'МТС Банк');
+  assert.equal(normalizeCompanyName('АО «ОТП Банк»'), 'ОТП Банк');
+  assert.equal(normalizeCompanyName('БАНК УРАЛСИБ'), 'Уралсиб');
+  assert.equal(normalizeCompanyName('Инвестиционная компания АТОН'), 'АТОН');
+  assert.equal(normalizeCompanyName('Aston'), 'Aston');
+  assert.equal(normalizeCompanyName('Марс'), 'Mars');
+  assert.equal(normalizeCompanyName('ЛЦЭ'), 'Лига Цифровой Экономики');
+  assert.equal(normalizeCompanyName('Tele2'), 'T2');
   assert.equal(classifyDirection('Стажёр QA-инженер автотесты'), 'QA');
   assert.equal(classifyDirection('Intern SRE Kubernetes'), 'DevOps / Sec');
 });

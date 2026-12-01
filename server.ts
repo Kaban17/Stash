@@ -9,6 +9,7 @@ import {
   GLOBAL_GREENHOUSE_BOARDS,
   GLOBAL_LEVER_BOARDS,
   HNHIRING_TECH_SLUGS,
+  RF_DIRECT_PORTALS,
   RF_HH_EMPLOYERS,
 } from './src/data/seedInternships.ts';
 import { isCompanyExcluded } from './src/utils/internshipFilters.ts';
@@ -111,7 +112,7 @@ async function runHhTopEmployersSource(
       items: [],
       result: {
         sourceId: 'hh_top_rf',
-        sourceName: 'HeadHunter: топ-12 компаний РФ',
+        sourceName: `HeadHunter: ${RF_HH_EMPLOYERS.length} компания РФ`,
         status: 'ok',
         fetchedCount: 0,
         durationMs: Date.now() - started,
@@ -124,7 +125,7 @@ async function runHhTopEmployersSource(
     const params = new URLSearchParams();
     params.set('text', query || 'стажировка OR стажёр');
     params.set('area', '113'); // Russia
-    params.set('per_page', '50');
+    params.set('per_page', '100');
     params.set('order_by', 'publication_time');
     for (const emp of activeEmployers) {
       params.append('employer_id', emp.id);
@@ -139,7 +140,7 @@ async function runHhTopEmployersSource(
         items: [],
         result: {
           sourceId: 'hh_top_rf',
-          sourceName: 'HeadHunter: топ-12 компаний РФ',
+          sourceName: `HeadHunter: ${RF_HH_EMPLOYERS.length} компания РФ`,
           status: 'error',
           fetchedCount: 0,
           durationMs: Date.now() - started,
@@ -161,7 +162,7 @@ async function runHhTopEmployersSource(
       items,
       result: {
         sourceId: 'hh_top_rf',
-        sourceName: 'HeadHunter: топ-12 компаний РФ',
+        sourceName: `HeadHunter: ${RF_HH_EMPLOYERS.length} компания РФ`,
         status: 'ok',
         fetchedCount: items.length,
         durationMs: Date.now() - started,
@@ -176,7 +177,7 @@ async function runHhTopEmployersSource(
       items: [],
       result: {
         sourceId: 'hh_top_rf',
-        sourceName: 'HeadHunter: топ-12 компаний РФ',
+        sourceName: `HeadHunter: ${RF_HH_EMPLOYERS.length} компания РФ`,
         status: 'error',
         fetchedCount: 0,
         durationMs: Date.now() - started,
@@ -449,13 +450,7 @@ async function runDirectPortalsSource(
   excludedCompanies: string[]
 ): Promise<{ items: Internship[]; result: SourceRunResult }> {
   const started = Date.now();
-  const portals = [
-    { url: 'https://yandex.ru/yaintern', fallbackCompany: 'Яндекс' },
-    { url: 'https://internship.vk.company/', fallbackCompany: 'VK' },
-    { url: 'https://education.tbank.ru/start/', fallbackCompany: 'Т-Банк' },
-  ];
-
-  const activePortals = portals.filter(
+  const activePortals = RF_DIRECT_PORTALS.filter(
     (portal) => !isCompanyExcluded(portal.fallbackCompany, excludedCompanies)
   );
   if (activePortals.length === 0) {
@@ -463,7 +458,7 @@ async function runDirectPortalsSource(
       items: [],
       result: {
         sourceId: 'rf_portals',
-        sourceName: 'Карьерные порталы (Яндекс, Т-Банк, VK)',
+        sourceName: `Карьерные порталы РФ (${RF_DIRECT_PORTALS.length} компании)`,
         status: 'ok',
         fetchedCount: 0,
         durationMs: Date.now() - started,
@@ -501,7 +496,7 @@ async function runDirectPortalsSource(
     items,
     result: {
       sourceId: 'rf_portals',
-      sourceName: 'Карьерные порталы (Яндекс, Т-Банк, VK)',
+      sourceName: `Карьерные порталы РФ (${RF_DIRECT_PORTALS.length} компании)`,
       status: succeeded === activePortals.length ? 'ok' : succeeded > 0 ? 'partial' : 'error',
       fetchedCount: items.length,
       durationMs: Date.now() - started,

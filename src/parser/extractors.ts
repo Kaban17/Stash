@@ -38,6 +38,7 @@ const KNOWN_RF_COMPANIES: Array<{ pattern: RegExp; canonical: string }> = [
   { pattern: /сбер|sber/i, canonical: 'Сбер' },
   { pattern: /ozon|озон/i, canonical: 'Ozon' },
   { pattern: /авито|avito/i, canonical: 'Авито' },
+  { pattern: /мтс\s*банк|mts\s*bank/i, canonical: 'МТС Банк' },
   { pattern: /мтс|\bmts\b/i, canonical: 'МТС' },
   { pattern: /альфа-банк|альфа\s+банк|alfabank|alfa-bank/i, canonical: 'Альфа-Банк' },
   { pattern: /kaspersky|касперск/i, canonical: 'Лаборатория Касперского' },
@@ -69,6 +70,13 @@ const KNOWN_RF_COMPANIES: Array<{ pattern: RegExp; canonical: string }> = [
   { pattern: /втб|\bvtb\b/i, canonical: 'ВТБ' },
   { pattern: /мегафон|megafon/i, canonical: 'МегаФон' },
   { pattern: /билайн|beeline|вымпелком/i, canonical: 'Билайн' },
+  { pattern: /\bt2\b|(?:^|[\s"«(])т2(?:$|[\s"».,)])|tele2|теле2/i, canonical: 'T2' },
+  { pattern: /лига\s+цифровой\s+экономики|digital\s*league|(?:^|[\s"«(])лцэ(?:$|[\s"».,)])/i, canonical: 'Лига Цифровой Экономики' },
+  { pattern: /(?:^|[\s"«(])атон(?:$|[\s"».,)])|\baton\b/i, canonical: 'АТОН' },
+  { pattern: /\baston\b|astondevs/i, canonical: 'Aston' },
+  { pattern: /\bmars\b|(?:^|[\s"«(])марс(?:$|[\s"».,)])/i, canonical: 'Mars' },
+  { pattern: /уралсиб|uralsib/i, canonical: 'Уралсиб' },
+  { pattern: /отп\s*банк|otp\s*bank/i, canonical: 'ОТП Банк' },
 ];
 
 export function normalizeCompanyName(rawName: string): string {
