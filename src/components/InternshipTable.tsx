@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -29,11 +31,13 @@ interface InternshipTableProps {
   items: Internship[];
   totalCount: number;
   newItemIds?: ReadonlySet<string>;
+  isArchiveView?: boolean;
   isLoading: boolean;
   sort: SortConfig;
   onToggleSort: (field: SortField) => void;
   onStatusChange: (id: string, status: ApplicationStatus) => void;
   onToggleStar: (id: string) => void;
+  onToggleArchive: (id: string) => void;
   onOpenDetail: (item: Internship) => void;
   onDelete: (id: string) => void;
   onExcludeCompany: (companyName: string) => void;
@@ -77,11 +81,13 @@ export function InternshipTable({
   items,
   totalCount,
   newItemIds,
+  isArchiveView = false,
   isLoading,
   sort,
   onToggleSort,
   onStatusChange,
   onToggleStar,
+  onToggleArchive,
   onOpenDetail,
   onDelete,
   onExcludeCompany,
@@ -130,6 +136,28 @@ export function InternshipTable({
   }
 
   if (items.length === 0) {
+    if (isArchiveView) {
+      return (
+        <div className="bg-white border border-neutral-200 rounded-lg px-6 py-14 text-center">
+          <p className="font-[family-name:var(--font-display)] text-base font-semibold text-neutral-900">
+            Архив пуст
+          </p>
+          <p className="mt-1.5 text-sm text-neutral-600 max-w-md mx-auto">
+            Здесь будут храниться вакансии, отправленные в архив. Они скрыты из основной таблицы и не возвращаются при повторном парсинге.
+          </p>
+          <div className="mt-5 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="px-4 py-2 text-sm font-medium text-neutral-700 bg-white border border-neutral-300 rounded-md hover:bg-neutral-50 transition-colors whitespace-nowrap"
+            >
+              Вернуться к активным
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     const isEmptyCatalog = totalCount === 0;
     return (
       <div className="bg-white border border-neutral-200 rounded-lg px-6 py-14 text-center">
@@ -319,7 +347,11 @@ export function InternshipTable({
                       >
                         {item.company}
                       </button>
-                      {isNew ? (
+                      {item.isArchived ? (
+                        <span className="inline-flex items-center rounded bg-neutral-100 border border-neutral-200 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 leading-none shrink-0">
+                          Архив
+                        </span>
+                      ) : isNew ? (
                         <span className="new-tag inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none shrink-0">
                           Новая
                         </span>
@@ -433,6 +465,31 @@ export function InternshipTable({
                       </button>
                       <button
                         type="button"
+                        onClick={() => onToggleArchive(item.id)}
+                        aria-label={
+                          item.isArchived
+                            ? `Вернуть из архива: ${item.company}`
+                            : `Отправить в архив: ${item.company}`
+                        }
+                        title={
+                          item.isArchived
+                            ? 'Вернуть вакансию из архива в основную таблицу'
+                            : 'В архив (скрыть из таблицы и не показывать при парсинге)'
+                        }
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-blue-700 ${
+                          item.isArchived
+                            ? 'text-blue-700 hover:bg-blue-50'
+                            : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900'
+                        }`}
+                      >
+                        {item.isArchived ? (
+                          <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => onExcludeCompany(item.company)}
                         aria-label={`Не парсить компанию ${item.company}`}
                         title={`Не парсить «${item.company}» и убрать её вакансии`}
@@ -486,15 +543,42 @@ export function InternshipTable({
                 >
                   <div className="flex items-center gap-1.5">
                     <span className="font-semibold text-sm text-neutral-900">{item.company}</span>
-                    {isNew && (
-                      <span className="new-tag inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none">
-                        Новая
+                    {item.isArchived ? (
+                      <span className="inline-flex items-center rounded bg-neutral-100 border border-neutral-200 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 leading-none">
+                        Архив
                       </span>
+                    ) : (
+                      isNew && (
+                        <span className="new-tag inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none">
+                          Новая
+                        </span>
+                      )
                     )}
                   </div>
                   <div className="text-sm text-neutral-700 mt-0.5 leading-snug">{item.title}</div>
                 </button>
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleArchive(item.id)}
+                    aria-label={
+                      item.isArchived
+                        ? `Вернуть из архива: ${item.company}`
+                        : `Отправить в архив: ${item.company}`
+                    }
+                    title={item.isArchived ? 'Вернуть из архива' : 'В архив'}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-md ${
+                      item.isArchived
+                        ? 'text-blue-700 hover:bg-blue-50'
+                        : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900'
+                    }`}
+                  >
+                    {item.isArchived ? (
+                      <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Archive className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => onExcludeCompany(item.company)}

@@ -968,5 +968,89 @@ test('normalizeAmazonJob and normalizeNetflixJob extract direct links, locations
   assert.equal(nf.sourceType, 'netflix');
 });
 
+test('archived vacancies stay hidden from main table and metrics, and remain archived after re-parsing', () => {
+  const sample = buildSeedInternships(REF_DATE).slice(0, 3);
+  const archivedItem: Internship = {
+    ...sample[0],
+    isArchived: true,
+    isStarred: true,
+    deadline: '2026-10-01', // Expired beyond threshold, should still be visible in Archive view
+  };
+  const activeItems = [sample[1], sample[2]];
+  const list = [archivedItem, ...activeItems];
+
+  const baseFilters = {
+    search: '',
+    company: 'all',
+    market: 'all' as const,
+    direction: 'all' as const,
+    city: 'all',
+    workFormat: 'all' as const,
+    grade: 'all' as const,
+    backendMlOnly: false,
+    quickFilter: 'all' as const,
+    hideExpired: true,
+  };
+
+  // Main table hides archived vacancies
+  const mainVisible = filterAndSortInternships(
+    list,
+    baseFilters,
+    { field: 'deadline', order: 'asc' },
+    REF_DATE
+  );
+  assert.equal(mainVisible.some((i) => i.id === archivedItem.id), false);
+  assert.equal(mainVisible.length, 2);
+
+  // Starred filter also hides archived vacancies
+  const starredVisible = filterAndSortInternships(
+    list,
+    { ...baseFilters, quickFilter: 'starred' },
+    { field: 'deadline', order: 'asc' },
+    REF_DATE
+  );
+  assert.equal(starredVisible.some((i) => i.id === archivedItem.id), false);
+
+  // Archive quick filter shows only archived vacancies (even if expired)
+  const archiveVisible = filterAndSortInternships(
+    list,
+    { ...baseFilters, quickFilter: 'archived' },
+    { field: 'deadline', order: 'asc' },
+    REF_DATE
+  );
+  assert.deepEqual(archiveVisible.map((i) => i.id), [archivedItem.id]);
+
+  // Dashboard metrics exclude archived items
+  const metrics = computeDashboardMetrics(list, REF_DATE);
+  assert.equal(metrics.total, 2);
+
+  // Re-parsing the same vacancy (by externalId or company+title) keeps it archived
+  const reparsedSameExt: Internship = {
+    ...sample[0],
+    id: 'fresh-parse-1',
+    isArchived: undefined,
+    salaryText: '150 000 ₽',
+  };
+  const reparsedSameCompanyTitle: Internship = {
+    ...sample[0],
+    id: 'fresh-parse-2',
+    externalId: 'different-ext-id',
+    isArchived: undefined,
+  };
+
+  const firstMerge = deduplicateInternships(list, [reparsedSameExt]);
+  assert.equal(firstMerge.addedCount, 0);
+  assert.equal(firstMerge.addedIds.length, 0);
+  const kept1 = firstMerge.merged.find((i) => i.id === archivedItem.id)!;
+  assert.equal(kept1.isArchived, true);
+  assert.equal(kept1.salaryText, '150 000 ₽');
+
+  const secondMerge = deduplicateInternships(firstMerge.merged, [reparsedSameCompanyTitle]);
+  assert.equal(secondMerge.addedCount, 0);
+  const kept2 = secondMerge.merged.find((i) => i.id === archivedItem.id)!;
+  assert.equal(kept2.isArchived, true);
+});
+
+
 
 

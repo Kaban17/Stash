@@ -62,6 +62,7 @@ export interface Internship {
   applicationStatus: ApplicationStatus;
   notes: string;
   isStarred: boolean;
+  isArchived?: boolean;
   parsedAt: string; // ISO timestamp
   addedAt?: string; // ISO timestamp when first added to the user's tracker
 }
@@ -113,7 +114,7 @@ export interface FilterState {
   workFormat: WorkFormat | 'all';
   grade: GradeLevel | 'all';
   backendMlOnly: boolean;
-  quickFilter: 'all' | 'new' | 'urgent' | 'to_apply' | 'in_progress' | 'starred';
+  quickFilter: 'all' | 'new' | 'urgent' | 'to_apply' | 'in_progress' | 'starred' | 'archived';
   hideExpired: boolean;
   pinNewFirst?: boolean;
 }

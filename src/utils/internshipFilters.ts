@@ -141,11 +141,12 @@ export function computeDashboardMetrics(
   items: Internship[],
   referenceDate: Date = new Date()
 ): DashboardMetrics {
+  const activeItems = items.filter((item) => !item.isArchived);
   let urgentCount = 0;
   let inProgressCount = 0;
   let nearest: DashboardMetrics['nearestDeadline'] = null;
 
-  for (const item of items) {
+  for (const item of activeItems) {
     const meta = getDeadlineMeta(item.deadline, referenceDate);
     const isRejectedOrOffer =
       item.applicationStatus === 'rejected' || item.applicationStatus === 'offer';
@@ -177,7 +178,7 @@ export function computeDashboardMetrics(
   }
 
   return {
-    total: items.length,
+    total: activeItems.length,
     urgentCount,
     inProgressCount,
     nearestDeadline: nearest,
@@ -200,7 +201,14 @@ export function filterAndSortInternships(
 ): Internship[] {
   const query = filters.search.trim().toLowerCase();
 
+  const isArchivedFilter = filters.quickFilter === 'archived';
+
   const filtered = items.filter((item) => {
+    const archived = Boolean(item.isArchived);
+    if (isArchivedFilter ? !archived : archived) {
+      return false;
+    }
+
     if (filters.market !== 'all') {
       const itemMarket = item.market || 'ru';
       if (itemMarket !== filters.market) return false;
@@ -228,7 +236,7 @@ export function filterAndSortInternships(
     }
 
     const meta = getDeadlineMeta(item.deadline, referenceDate);
-    if (filters.hideExpired && isExpiredBeyondThreshold(item.deadline, referenceDate)) {
+    if (!isArchivedFilter && filters.hideExpired && isExpiredBeyondThreshold(item.deadline, referenceDate)) {
       return false;
     }
 
@@ -347,7 +355,7 @@ function buildDedupeKey(item: Pick<Internship, 'externalId' | 'company' | 'title
 
 /**
  * Merges incoming parsed internships into the existing tracked list while preserving
- * user-managed status, notes, star flag, and custom deadline overrides.
+ * user-managed status, notes, star flag, archive flag, and custom deadline overrides.
  */
 export function deduplicateInternships(
   existing: Internship[],
@@ -380,6 +388,7 @@ export function deduplicateInternships(
         applicationStatus: prev.applicationStatus,
         notes: prev.notes,
         isStarred: prev.isStarred,
+        isArchived: prev.isArchived,
         addedAt: prev.addedAt || prev.parsedAt || nowIso,
         // Preserve exact user-edited deadline if incoming is only estimated or missing
         deadline: prev.deadlineIsExact && !item.deadlineIsExact ? prev.deadline : item.deadline ?? prev.deadline,

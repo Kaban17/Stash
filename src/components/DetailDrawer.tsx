@@ -1,4 +1,4 @@
-import { Ban, Calendar, Check, Copy, ExternalLink, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Ban, Calendar, Check, Copy, ExternalLink, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ApplicationStatus, Internship } from '../types/internship.ts';
 import { APPLICATION_STATUS_LABELS } from '../types/internship.ts';
@@ -8,6 +8,7 @@ interface DetailDrawerProps {
   item: Internship | null;
   onClose: () => void;
   onUpdate: (id: string, patch: Partial<Internship>) => void;
+  onToggleArchive: (id: string) => void;
   onDelete: (id: string) => void;
   onExcludeCompany: (companyName: string) => void;
   onExportSingleIcs: (item: Internship) => void;
@@ -17,6 +18,7 @@ export function DetailDrawer({
   item,
   onClose,
   onUpdate,
+  onToggleArchive,
   onDelete,
   onExcludeCompany,
   onExportSingleIcs,
@@ -240,7 +242,27 @@ export function DetailDrawer({
         </div>
 
         <div className="px-6 py-4 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-2 bg-neutral-50/70">
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                onToggleArchive(item.id);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-200/70 rounded-md transition-colors"
+            >
+              {item.isArchived ? (
+                <>
+                  <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Из архива</span>
+                </>
+              ) : (
+                <>
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>В архив</span>
+                </>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {

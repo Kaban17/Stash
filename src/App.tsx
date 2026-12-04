@@ -183,11 +183,17 @@ export default function App() {
   const excludedCompaniesRef = useRef(excludedCompanies);
   excludedCompaniesRef.current = excludedCompanies;
 
+  const activeInternships = useMemo(
+    () => internships.filter((item) => !item.isArchived),
+    [internships]
+  );
+  const archivedCount = internships.length - activeInternships.length;
+
   const activeNewIdSet = useMemo(() => {
     if (recentNewIds.length === 0) return new Set<string>();
-    const existingIds = new Set(internships.map((item) => item.id));
+    const existingIds = new Set(activeInternships.map((item) => item.id));
     return new Set(recentNewIds.filter((id) => existingIds.has(id)));
-  }, [recentNewIds, internships]);
+  }, [recentNewIds, activeInternships]);
 
   useEffect(() => {
     try {
@@ -269,6 +275,36 @@ export default function App() {
     setInternships((prev) =>
       prev.map((item) => (item.id === id ? { ...item, isStarred: !item.isStarred } : item))
     );
+  };
+
+  const handleToggleArchive = (id: string) => {
+    const target = internshipsRef.current.find((item) => item.id === id);
+    if (!target) return;
+    const nextArchived = !target.isArchived;
+
+    setInternships((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, isArchived: nextArchived } : item))
+    );
+    if (nextArchived) {
+      setRecentNewIds((prev) => prev.filter((entry) => entry !== id));
+    }
+    if (selectedInternship?.id === id) {
+      setSelectedInternship(null);
+    }
+
+    setBannerMessage({
+      tone: 'info',
+      text: nextArchived
+        ? `Вакансия «${target.company} — ${target.title}» перемещена в архив и не появится снова при парсинге.`
+        : `Вакансия «${target.company} — ${target.title}» возвращена из архива в основную таблицу.`,
+      undoLabel: 'Отменить',
+      undoAction: () => {
+        setInternships((curr) =>
+          curr.map((item) => (item.id === id ? { ...item, isArchived: !nextArchived } : item))
+        );
+        setBannerMessage(null);
+      },
+    });
   };
 
   const handleUpdateInternship = (id: string, patch: Partial<Internship>) => {
@@ -556,7 +592,7 @@ export default function App() {
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
-        internships={internships}
+        internships={activeInternships}
         selectedCompany={filters.company}
         onSelectCompany={(company) => setFilters((prev) => ({ ...prev, company }))}
         urgentCount={metrics.urgentCount}
@@ -909,6 +945,7 @@ export default function App() {
                         ['to_apply', 'К подаче'],
                         ['in_progress', 'В процессе'],
                         ['starred', 'Избранные'],
+                        ['archived', archivedCount > 0 ? `Архив (${archivedCount})` : 'Архив'],
                       ] as const
                     ).map(([id, label]) => (
                       <button
@@ -946,7 +983,12 @@ export default function App() {
                     <strong className="font-mono tabular-nums text-neutral-800">
                       {visibleItems.length}
                     </strong>{' '}
-                    из <span className="font-mono tabular-nums">{internships.length}</span>
+                    из{' '}
+                    <span className="font-mono tabular-nums">
+                      {filters.quickFilter === 'archived'
+                        ? archivedCount
+                        : activeInternships.length}
+                    </span>
                   </span>
                   <label
                     className="inline-flex items-center gap-1.5 cursor-pointer text-neutral-600 whitespace-nowrap"
@@ -986,13 +1028,19 @@ export default function App() {
 
               <InternshipTable
                 items={visibleItems}
-                totalCount={internships.length}
+                totalCount={
+                  filters.quickFilter === 'archived'
+                    ? archivedCount
+                    : activeInternships.length
+                }
                 newItemIds={activeNewIdSet}
+                isArchiveView={filters.quickFilter === 'archived'}
                 isLoading={isParsing}
                 sort={sort}
                 onToggleSort={handleToggleSort}
                 onStatusChange={handleStatusChange}
                 onToggleStar={handleToggleStar}
+                onToggleArchive={handleToggleArchive}
                 onOpenDetail={setSelectedInternship}
                 onDelete={handleDeleteInternship}
                 onExcludeCompany={handleExcludeCompany}
@@ -1005,10 +1053,10 @@ export default function App() {
 
           {activeView === 'calendar' && (
             <DeadlineCalendar
-              items={visibleItems}
+              items={visibleItems.filter((item) => !item.isArchived)}
               onOpenDetail={setSelectedInternship}
               onStatusChange={handleStatusChange}
-              onExportIcs={() => handleExportIcs(visibleItems)}
+              onExportIcs={() => handleExportIcs(visibleItems.filter((item) => !item.isArchived))}
             />
           )}
 
@@ -1046,6 +1094,7 @@ export default function App() {
         item={selectedInternship}
         onClose={() => setSelectedInternship(null)}
         onUpdate={handleUpdateInternship}
+        onToggleArchive={handleToggleArchive}
         onDelete={handleDeleteInternship}
         onExcludeCompany={handleExcludeCompany}
         onExportSingleIcs={(item) => handleExportIcs([item])}
