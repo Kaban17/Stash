@@ -4,6 +4,7 @@ import type {
   Internship,
   SortConfig,
 } from '../types/internship.ts';
+import { extractCityFilterTokens, normalizeCity } from './city.ts';
 import { getDeadlineMeta } from './deadline.ts';
 
 export const EXPIRED_HIDE_THRESHOLD_DAYS = 7;
@@ -216,8 +217,11 @@ export function filterAndSortInternships(
     if (filters.company !== 'all' && item.company !== filters.company) {
       return false;
     }
-    if (filters.city !== 'all' && item.city !== filters.city) {
-      return false;
+    if (filters.city !== 'all') {
+      const cityTokens = extractCityFilterTokens(item.city, item.market);
+      if (!cityTokens.includes(filters.city)) {
+        return false;
+      }
     }
     if (filters.backendMlOnly && item.direction !== 'Backend' && item.direction !== 'ML / Data') {
       return false;
@@ -314,7 +318,10 @@ export function filterAndSortInternships(
     }
 
     if (sort.field === 'city') {
-      const cmp = a.city.localeCompare(b.city, 'ru');
+      const cmp = normalizeCity(a.city, a.market).localeCompare(
+        normalizeCity(b.city, b.market),
+        'ru'
+      );
       return cmp !== 0 ? cmp * dir : a.company.localeCompare(b.company, 'ru');
     }
 

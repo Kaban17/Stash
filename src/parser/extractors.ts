@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import type { Direction, GradeLevel, Internship, WorkFormat } from '../types/internship.ts';
+import { normalizeCity } from '../utils/city.ts';
 import { addDaysIso, parseRussianDeadline } from '../utils/deadline.ts';
 
 export interface HhRawVacancy {
@@ -257,7 +258,7 @@ export function normalizeHhVacancy(
     direction: classifyDirection(title, combinedDesc),
     grade: detectGrade(title, defaultGrade),
     market: 'ru',
-    city: raw.area?.name || 'Россия',
+    city: normalizeCity(raw.area?.name || 'Россия', 'ru'),
     workFormat: detectWorkFormat(formatHints, raw.schedule?.id),
     salaryText: formatSalary(salaryFrom, salaryTo, raw.salary?.currency),
     salaryFrom,
@@ -318,7 +319,10 @@ export function normalizeHabrVacancy(
     ...(raw.locations || []).map((l) => l.title || ''),
     raw.location?.title || '',
   ].filter(Boolean);
-  const city = locationNames[0] || (raw.remoteWork ? 'Удалённо (РФ)' : 'Россия');
+  const city = normalizeCity(
+    locationNames[0] || (raw.remoteWork ? 'Удалённо' : 'Россия'),
+    'ru'
+  );
 
   let workFormat: WorkFormat = raw.remoteWork ? 'Удалённо' : detectWorkFormat(`${title} ${combinedDesc}`);
   if (raw.remoteWork && locationNames.length > 0) {
@@ -404,7 +408,7 @@ export function parseHabrCareerHtml(html: string, referenceDate: Date = new Date
       company: normalizeCompanyName(companyRaw),
       title,
       direction: classifyDirection(title, skillsText),
-      city: metaText.split('•')[0]?.trim() || 'Россия',
+      city: normalizeCity(metaText.split('•')[0]?.trim() || 'Россия', 'ru'),
       workFormat: detectWorkFormat(`${metaText} ${title}`),
       salaryText: salaryTextRaw || 'По итогам',
       salaryFrom: salaryNums[0] ?? null,
@@ -440,7 +444,7 @@ export function parseHtmlInternshipPage(
   let title = '';
   let company = '';
   let description = '';
-  let city = 'Москва / РФ';
+  let city = 'Москва';
   let deadline: string | null = null;
   let deadlineIsExact = false;
   let salaryFrom: number | null = null;
@@ -544,7 +548,7 @@ export function parseHtmlInternshipPage(
     company,
     title: title.slice(0, 140),
     direction: classifyDirection(title, description),
-    city,
+    city: normalizeCity(city, 'ru'),
     workFormat: detectWorkFormat(`${title} ${description} ${bodyText.slice(0, 1500)}`),
     salaryText: formatSalary(salaryFrom, salaryTo, 'RUB'),
     salaryFrom,
@@ -599,7 +603,7 @@ export function normalizeGreenhouseJob(
   const publishedAt = (raw.updated_at || raw.first_published || '').slice(0, 10) ||
     referenceDate.toISOString().slice(0, 10);
   const deadline = computeOpenAtsDeadline(publishedAt, 45, referenceDate);
-  const city = locName.split(';')[0].split('|')[0].trim().slice(0, 48) || 'Global';
+  const city = normalizeCity(locName, 'global');
   const workFormat = detectWorkFormat(`${locName} ${title} ${deptNames}`);
 
   return {
@@ -676,7 +680,7 @@ export function normalizeAshbyJob(
     direction: classifyDirection(title, dept),
     grade: detectGrade(title, 'intern'),
     market: 'global',
-    city: locName.split(',')[0].trim().slice(0, 48) || 'Global',
+    city: normalizeCity(locName, 'global'),
     workFormat,
     salaryText: raw.compensationTierSummary?.trim() || 'По итогам (Global)',
     salaryFrom: null,
@@ -737,7 +741,7 @@ export function normalizeLeverJob(
     direction: classifyDirection(title, team),
     grade: detectGrade(title, 'intern'),
     market: 'global',
-    city: locName.split(',')[0].trim().slice(0, 48) || 'Global',
+    city: normalizeCity(locName, 'global'),
     workFormat: workFormat === 'Не указано' ? 'Гибрид' : workFormat,
     salaryText: 'По итогам (Global)',
     salaryFrom: null,
@@ -795,7 +799,7 @@ export function normalizeArbeitnowJob(
     direction: classifyDirection(title, `${tags} ${stripHtml(raw.description).slice(0, 300)}`),
     grade: detectGrade(title, 'junior'),
     market: 'global',
-    city: locName.split(',')[0].trim().slice(0, 48) || 'Europe',
+    city: normalizeCity(locName, 'global'),
     workFormat: workFormat === 'Не указано' ? 'Гибрид' : workFormat,
     salaryText: 'По итогам (EU)',
     salaryFrom: null,
@@ -1071,7 +1075,10 @@ export function parseHnHiringHtml(
       .replace(/\b(onsite|on-site|hybrid|full-time|part-time)\b/gi, '')
       .replace(/^[(\s,:-]+|[)\s,:-]+$/g, '')
       .trim();
-    const city = (cityClean || (/remote/i.test(bodyText) ? 'Remote (Global)' : 'Global')).slice(0, 48);
+    const city = normalizeCity(
+      cityClean || (/remote/i.test(bodyText) ? 'Удалённо' : 'Global'),
+      'global'
+    );
 
     const workFormatRaw = detectWorkFormat(`${headerLine} ${bodyText.slice(0, 400)}`);
     const workFormat: WorkFormat = workFormatRaw === 'Не указано' ? 'Удалённо' : workFormatRaw;
@@ -1194,7 +1201,7 @@ export function parseAmodoCareersHtml(
       direction: classifyDirection(title, `${sectionHeading} ${categoryText}`),
       grade,
       market: 'global',
-      city: 'Sheffield / London',
+      city: normalizeCity('Sheffield / London', 'global'),
       workFormat: 'Офис',
       salaryText,
       salaryFrom: salary.salaryFrom,
@@ -1272,7 +1279,7 @@ export function normalizeAmazonJob(
     direction: classifyDirection(title, `${category} ${qual}`),
     grade: detectGrade(title, 'intern'),
     market: 'global',
-    city: locName.split(',')[0].trim().slice(0, 48) || 'Global',
+    city: normalizeCity(locName, 'global'),
     workFormat: workFormat === 'Не указано' ? 'Офис' : workFormat,
     salaryText: 'По итогам (Global)',
     salaryFrom: null,
@@ -1339,7 +1346,7 @@ export function normalizeNetflixJob(
     direction: classifyDirection(title, dept),
     grade: detectGrade(title, 'intern'),
     market: 'global',
-    city: locName.split(',')[0].trim().slice(0, 48) || 'Los Gatos',
+    city: normalizeCity(locName, 'global'),
     workFormat: workFormat === 'Не указано' ? 'Гибрид' : workFormat,
     salaryText: 'По итогам (Global)',
     salaryFrom: null,

@@ -25,6 +25,10 @@ rsync -az --delete \
   --include '.env.example' \
   --exclude .env \
   --exclude '.env.*' \
+  --exclude data \
+  --exclude '*.db' \
+  --exclude '*.db-wal' \
+  --exclude '*.db-shm' \
   "$ROOT/" "${HOST}:${APP_DIR}/"
 
 echo "Installing dependencies, building, restarting ${SERVICE}"

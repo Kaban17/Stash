@@ -39,6 +39,10 @@ import type {
   NetflixRawJob,
 } from './src/parser/extractors.ts';
 import type { Internship, SourceRunResult } from './src/types/internship.ts';
+import {
+  createInternshipDatabase,
+  sanitizeIncomingInternship,
+} from './src/db/database.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1187,6 +1191,10 @@ async function startServer() {
   const httpServer = http.createServer(app);
   const PORT = Number(process.env.PORT) || 3000;
   const HOST = process.env.HOST || '0.0.0.0';
+  const DB_PATH = process.env.DATABASE_PATH
+    ? path.resolve(process.env.DATABASE_PATH)
+    : path.resolve(__dirname, 'data', 'stazhtrek.db');
+  const db = createInternshipDatabase(DB_PATH);
 
   app.use(express.json({ limit: '2mb' }));
 
@@ -1197,17 +1205,145 @@ async function startServer() {
     });
   });
 
+  app.get('/api/state', (_req, res) => {
+    res.json(db.getState());
+  });
+
+  app.post('/api/migrate-local', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const result = db.migrateFromLocal(body);
+    res.json(result);
+  });
+
+  app.post('/api/internships', (req, res) => {
+    const rawItem = req.body?.item ?? req.body;
+    const sanitized = sanitizeIncomingInternship(rawItem);
+    if (!sanitized) {
+      res.status(400).json({ error: 'Укажите название компании и программы стажировки.' });
+      return;
+    }
+    const result = db.upsertInternships([sanitized], {
+      markAsNew: true,
+      respectExclusions: false,
+      nowIso: new Date().toISOString(),
+    });
+    const saved =
+      result.internships.find(
+        (i) => i.id === sanitized.id || i.externalId === sanitized.externalId
+      ) ?? sanitized;
+    res.status(201).json({
+      item: saved,
+      ...result,
+    });
+  });
+
+  app.patch('/api/internships/:id', (req, res) => {
+    const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!id) {
+      res.status(400).json({ error: 'Некорректный идентификатор записи.' });
+      return;
+    }
+    const patch = req.body && typeof req.body === 'object' ? req.body : {};
+    const updated = db.updateInternship(id, patch);
+    if (!updated) {
+      res.status(404).json({ error: 'Запись не найдена.' });
+      return;
+    }
+    res.json({ item: updated });
+  });
+
+  app.delete('/api/internships/:id', (req, res) => {
+    const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!id) {
+      res.status(400).json({ error: 'Некорректный идентификатор записи.' });
+      return;
+    }
+    const deleted = db.deleteInternship(id);
+    res.json({
+      deleted,
+      id,
+      recentNewIds: db.getPreferences().recentNewIds,
+    });
+  });
+
+  app.post('/api/internships/restore', (req, res) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 500) : [];
+    const internships = db.restoreInternships(items);
+    res.json({
+      internships,
+      recentNewIds: db.getPreferences().recentNewIds,
+    });
+  });
+
+  app.patch('/api/preferences', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const preferences = db.updatePreferences({
+      hideExpired: typeof body.hideExpired === 'boolean' ? body.hideExpired : undefined,
+      pinNewFirst: typeof body.pinNewFirst === 'boolean' ? body.pinNewFirst : undefined,
+      enabledSourceIds: Array.isArray(body.enabledSourceIds) ? body.enabledSourceIds : undefined,
+    });
+    res.json({ preferences });
+  });
+
+  app.delete('/api/new-markers', (_req, res) => {
+    const recentNewIds = db.clearNewMarkers();
+    res.json({ recentNewIds });
+  });
+
+  app.post('/api/excluded-companies', (req, res) => {
+    const rawInputs: string[] = [];
+    if (typeof req.body?.company === 'string') {
+      rawInputs.push(req.body.company);
+    }
+    if (typeof req.body?.rawInput === 'string') {
+      rawInputs.push(req.body.rawInput);
+    }
+    if (Array.isArray(req.body?.companies)) {
+      for (const entry of req.body.companies) {
+        if (typeof entry === 'string') rawInputs.push(entry);
+      }
+    }
+    if (rawInputs.length === 0) {
+      res.status(400).json({ error: 'Укажите название компании для исключения.' });
+      return;
+    }
+    const result = db.addExcludedCompanies(rawInputs);
+    res.json(result);
+  });
+
+  app.delete('/api/excluded-companies', (req, res) => {
+    if (req.query.all === '1' || req.body?.all === true) {
+      const excludedCompanies = db.clearExcludedCompanies();
+      res.json({ excludedCompanies });
+      return;
+    }
+    const name =
+      typeof req.query.name === 'string'
+        ? req.query.name
+        : typeof req.body?.name === 'string'
+          ? req.body.name
+          : '';
+    if (!name.trim()) {
+      res.status(400).json({ error: 'Укажите название компании.' });
+      return;
+    }
+    const excludedCompanies = db.removeExcludedCompany(name);
+    res.json({ excludedCompanies });
+  });
+
   app.post('/api/parse', async (req, res) => {
     const enabledSources: string[] = Array.isArray(req.body?.sources)
       ? req.body.sources
       : DEFAULT_SOURCE_PRESETS.filter((s) => s.enabled).map((s) => s.id);
     const query: string = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
-    const excludedCompanies: string[] = Array.isArray(req.body?.excludedCompanies)
+    const dbExcluded = db.getPreferences().excludedCompanies;
+    const reqExcluded: string[] = Array.isArray(req.body?.excludedCompanies)
       ? req.body.excludedCompanies
           .filter((entry: unknown): entry is string => typeof entry === 'string')
           .map((entry: string) => entry.trim())
           .filter((entry: string) => entry.length > 0)
       : [];
+    const excludedCompanies = Array.from(new Set([...dbExcluded, ...reqExcluded]));
 
     const now = new Date();
     const tasks: Array<Promise<{ items: Internship[]; result: SourceRunResult }>> = [];
@@ -1265,11 +1401,31 @@ async function startServer() {
       }
     }
 
+    const parsedAt = now.toISOString();
+    const hadExisting = db.listInternships().length > 0;
+    const saved = db.upsertInternships(allItems, {
+      markAsNew: hadExisting,
+      respectExclusions: true,
+      nowIso: parsedAt,
+    });
+    db.recordParseRun({
+      parsedAt,
+      totalFetched: allItems.length,
+      addedCount: saved.addedCount,
+      updatedCount: saved.updatedCount,
+      sources,
+    });
+
     res.json({
       items: allItems,
       sources,
       totalFetched: allItems.length,
-      parsedAt: now.toISOString(),
+      parsedAt,
+      internships: saved.internships,
+      addedCount: saved.addedCount,
+      updatedCount: saved.updatedCount,
+      addedIds: saved.addedIds,
+      recentNewIds: saved.recentNewIds,
     });
   });
 
@@ -1355,6 +1511,34 @@ async function startServer() {
     }
 
     const now = new Date();
+    const respondAndPersist = (items: Internship[], sourceLabel: string) => {
+      const saved =
+        items.length > 0
+          ? db.upsertInternships(items, {
+              markAsNew: true,
+              respectExclusions: false,
+              nowIso: now.toISOString(),
+            })
+          : null;
+
+      res.json({
+        items,
+        count: items.length,
+        totalFetched: items.length,
+        companyName,
+        sourceLabel,
+        ...(saved
+          ? {
+              internships: saved.internships,
+              addedCount: saved.addedCount,
+              updatedCount: saved.updatedCount,
+              addedIds: saved.addedIds,
+              recentNewIds: saved.recentNewIds,
+            }
+          : {}),
+      });
+    };
+
     try {
       // Direct official global ATS API / career page lookup
       if (
@@ -1375,24 +1559,19 @@ async function startServer() {
         } else if (atsProvider === 'netflix') {
           items = await fetchNetflixJobs(now, '', 20);
         }
-        res.json({
-          items,
-          count: items.length,
-          totalFetched: items.length,
-          companyName,
-          sourceLabel:
-            atsProvider === 'greenhouse'
-              ? 'Greenhouse API'
-              : atsProvider === 'ashby'
-                ? 'Ashby API'
-                : atsProvider === 'lever'
-                  ? 'Lever API'
-                  : atsProvider === 'amodo'
-                    ? 'Amodo Careers'
-                    : atsProvider === 'amazon'
-                      ? 'Amazon Jobs API'
-                      : 'Netflix Careers API',
-        });
+        const sourceLabel =
+          atsProvider === 'greenhouse'
+            ? 'Greenhouse API'
+            : atsProvider === 'ashby'
+              ? 'Ashby API'
+              : atsProvider === 'lever'
+                ? 'Lever API'
+                : atsProvider === 'amodo'
+                  ? 'Amodo Careers'
+                  : atsProvider === 'amazon'
+                    ? 'Amazon Jobs API'
+                    : 'Netflix Careers API';
+        respondAndPersist(items, sourceLabel);
         return;
       }
 
@@ -1417,13 +1596,7 @@ async function startServer() {
             .slice(0, 15)
             .map((j) => normalizeArbeitnowJob(j, now));
         }
-        res.json({
-          items,
-          count: items.length,
-          totalFetched: items.length,
-          companyName,
-          sourceLabel: 'Arbeitnow EU',
-        });
+        respondAndPersist(items, 'Arbeitnow EU');
         return;
       }
 
@@ -1465,13 +1638,7 @@ async function startServer() {
         }
       }
 
-      res.json({
-        items,
-        count: items.length,
-        totalFetched: items.length,
-        companyName,
-        sourceLabel: 'Хабр Карьера',
-      });
+      respondAndPersist(items, 'Хабр Карьера');
     } catch (err) {
       res.status(502).json({
         error: `Ошибка при поиске вакансий ${companyName}: ${
@@ -1518,8 +1685,19 @@ async function startServer() {
     });
   }
 
+  const shutdown = () => {
+    try {
+      db.close();
+    } catch {
+      // Ignore close error on shutdown
+    }
+    httpServer.close(() => process.exit(0));
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+
   httpServer.listen(PORT, HOST, () => {
-    console.log(`StazhTrek server listening on http://${HOST}:${PORT}`);
+    console.log(`StazhTrek server listening on http://${HOST}:${PORT} (SQLite: ${DB_PATH})`);
   });
 }
 

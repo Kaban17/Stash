@@ -103,6 +103,11 @@ export interface ParseResponse {
   sources: SourceRunResult[];
   totalFetched: number;
   parsedAt: string;
+  internships?: Internship[];
+  addedCount?: number;
+  updatedCount?: number;
+  addedIds?: string[];
+  recentNewIds?: string[];
 }
 
 export interface FilterState {

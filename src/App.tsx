@@ -37,6 +37,7 @@ import type {
   WorkFormat,
 } from './types/internship.ts';
 import { DIRECTION_OPTIONS, WORK_FORMAT_OPTIONS } from './types/internship.ts';
+import { extractCityFilterTokens, normalizeCity } from './utils/city.ts';
 import {
   downloadTextFile,
   generateCsvContent,
@@ -83,15 +84,25 @@ const DEFAULT_FILTERS: FilterState = {
   pinNewFirst: true,
 };
 
+function normalizeLoadedInternships(
+  items: Internship[],
+  excludedCompanies: string[]
+): Internship[] {
+  return filterOutLegacySeeds(items)
+    .filter((item) => !isCompanyExcluded(item.company, excludedCompanies))
+    .map((item) => {
+      const normalizedCity = normalizeCity(item.city, item.market);
+      return normalizedCity === item.city ? item : { ...item, city: normalizedCity };
+    });
+}
+
 function loadInitialInternships(excludedCompanies: string[]): Internship[] {
   try {
     const rawCurrent = window.localStorage.getItem(STORAGE_KEY);
     if (rawCurrent) {
       const parsed = JSON.parse(rawCurrent);
       if (Array.isArray(parsed)) {
-        return filterOutLegacySeeds(parsed as Internship[]).filter(
-          (item) => !isCompanyExcluded(item.company, excludedCompanies)
-        );
+        return normalizeLoadedInternships(parsed as Internship[], excludedCompanies);
       }
     }
     for (const legacyKey of LEGACY_STORAGE_KEYS) {
@@ -99,9 +110,7 @@ function loadInitialInternships(excludedCompanies: string[]): Internship[] {
       if (rawLegacy) {
         const parsedLegacy = JSON.parse(rawLegacy);
         if (Array.isArray(parsedLegacy)) {
-          return filterOutLegacySeeds(parsedLegacy as Internship[]).filter(
-            (item) => !isCompanyExcluded(item.company, excludedCompanies)
-          );
+          return normalizeLoadedInternships(parsedLegacy as Internship[], excludedCompanies);
         }
       }
     }
@@ -231,14 +240,14 @@ export default function App() {
 
   const availableCities = useMemo(() => {
     const citySet = new Set<string>();
-    for (const item of internships) {
-      const cleaned = item.city?.trim();
-      if (cleaned) {
-        citySet.add(cleaned);
+    const scope = filters.quickFilter === 'archived' ? internships : activeInternships;
+    for (const item of scope) {
+      for (const token of extractCityFilterTokens(item.city, item.market)) {
+        citySet.add(token);
       }
     }
     return Array.from(citySet).sort((a, b) => a.localeCompare(b, 'ru'));
-  }, [internships]);
+  }, [internships, activeInternships, filters.quickFilter]);
 
   const visibleItems = useMemo(
     () => filterAndSortInternships(internships, filters, sort, new Date(), activeNewIdSet),
@@ -309,7 +318,15 @@ export default function App() {
 
   const handleUpdateInternship = (id: string, patch: Partial<Internship>) => {
     setInternships((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextMarket = patch.market ?? item.market;
+        const nextPatch =
+          typeof patch.city === 'string'
+            ? { ...patch, city: normalizeCity(patch.city, nextMarket) }
+            : patch;
+        return { ...item, ...nextPatch };
+      })
     );
   };
 
@@ -321,6 +338,7 @@ export default function App() {
   const handleAddInternship = (item: Internship) => {
     const stampedItem: Internship = {
       ...item,
+      city: normalizeCity(item.city, item.market),
       addedAt: item.addedAt || new Date().toISOString(),
     };
     const { merged, addedIds } = deduplicateInternships(internshipsRef.current, [stampedItem]);

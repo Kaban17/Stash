@@ -10,13 +10,15 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/parser.test.ts src/utils/urlFormat.test.ts",
+    "test": "tsx --test src/utils/parser.test.ts src/utils/urlFormat.test.ts src/utils/city.test.ts src/db/database.test.ts",
     "deploy": "bash scripts/deploy.sh"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/better-sqlite3": "^9.6.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "better-sqlite3": "^13.2.0",
     "cheerio": "^1.2.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
