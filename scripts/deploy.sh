@@ -35,10 +35,22 @@ echo "Installing dependencies, building, restarting ${SERVICE}"
 ssh -o BatchMode=yes "$HOST" "APP_DIR=$(printf '%q' "$APP_DIR") SERVICE=$(printf '%q' "$SERVICE") bash -s" << 'EOF'
 set -euo pipefail
 cd "$APP_DIR"
+# Native addons (better-sqlite3) fall back to node-gyp rebuild when prebuilds are unavailable.
+if ! command -v make >/dev/null || ! command -v g++ >/dev/null || ! command -v python3 >/dev/null; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq build-essential python3
+fi
 # tsx is a devDependency, and the systemd unit runs it. A production npm ci would omit it.
 npm ci --include=dev --no-audit --no-fund
 npm run build
 test -f dist/index.html
+mkdir -p "$APP_DIR/data"
+svc_user=$(systemctl show -p User --value "$SERVICE" 2>/dev/null || true)
+svc_group=$(systemctl show -p Group --value "$SERVICE" 2>/dev/null || true)
+if [[ -n "$svc_user" && "$svc_user" != "root" ]]; then
+  chown -R "${svc_user}${svc_group:+:$svc_group}" "$APP_DIR/data"
+fi
 systemctl restart "$SERVICE"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
   if curl -sf -o /dev/null http://127.0.0.1:3000/api/sources; then
